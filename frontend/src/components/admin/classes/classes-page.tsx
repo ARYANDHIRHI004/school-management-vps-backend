@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ChevronLeft,
@@ -17,8 +18,8 @@ import {
   ClassFormModal,
   SectionFormModal,
 } from "@/components/admin/classes/class-crud-modals";
-import { StudentProfileEditor } from "@/components/admin/students/student-profile-editor";
 import { AuthField } from "@/components/auth-field";
+import { adminStudentProfileHref } from "@/lib/admin-student-routes";
 import {
   useAssignClassTeacherMutation,
   useRemoveClassTeacherMutation,
@@ -48,11 +49,7 @@ function studentName(row: {
   return [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
 }
 
-export function ClassesPage({
-  initialOpenStudentId,
-}: {
-  initialOpenStudentId?: string | null;
-}) {
+export function ClassesPage() {
   const overview = useClassOverviewQuery();
   const [view, setView] = useState<View>("classes");
   const [selectedClass, setSelectedClass] = useState<ClassOverviewItem | null>(
@@ -62,9 +59,6 @@ export function ClassesPage({
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [profileStudentId, setProfileStudentId] = useState<string | null>(
-    initialOpenStudentId ?? null,
-  );
   const [addTeacherOpen, setAddTeacherOpen] = useState(false);
   const [newClassOpen, setNewClassOpen] = useState(false);
   const [editClass, setEditClass] = useState<ClassOverviewItem | null>(null);
@@ -81,10 +75,6 @@ export function ClassesPage({
   const createSection = useCreateSchoolSectionMutation();
   const updateSection = useUpdateSchoolSectionMutation();
   const deleteSection = useDeleteSchoolSectionMutation();
-
-  useEffect(() => {
-    if (initialOpenStudentId) setProfileStudentId(initialOpenStudentId);
-  }, [initialOpenStudentId]);
 
   useEffect(() => {
     if (!selectedClass || !overview.data) return;
@@ -216,8 +206,9 @@ export function ClassesPage({
       </div>
 
       <p className="text-sm text-gray-500">
-        Browse by class and section. Add or edit classes and sections here. Open a
-        student only when you need the full profile.
+        Rosters list <strong>admitted</strong> students with a class and section.
+        Complete admission on Registrations (or Admissions) first, then refresh if
+        needed.
       </p>
 
       {view === "classes" ? (
@@ -304,7 +295,7 @@ export function ClassesPage({
           detail={detail}
           page={page}
           setPage={setPage}
-          onOpenStudent={setProfileStudentId}
+          getProfileHref={(id) => adminStudentProfileHref(id, "classes")}
           className={selectedClass.name}
           section={selectedSection}
           addTeacherOpen={addTeacherOpen}
@@ -419,20 +410,6 @@ export function ClassesPage({
         />
       ) : null}
 
-      {profileStudentId ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/30">
-          <button
-            type="button"
-            className="absolute inset-0"
-            aria-label="Close"
-            onClick={() => setProfileStudentId(null)}
-          />
-          <StudentProfileEditor
-            studentId={profileStudentId}
-            onClose={() => setProfileStudentId(null)}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -609,7 +586,7 @@ function SectionRoster({
   detail,
   page,
   setPage,
-  onOpenStudent,
+  getProfileHref,
   className,
   section,
   addTeacherOpen,
@@ -620,7 +597,7 @@ function SectionRoster({
   detail: ReturnType<typeof useClassSectionDetailQuery>;
   page: number;
   setPage: (fn: (p: number) => number) => void;
-  onOpenStudent: (id: string) => void;
+  getProfileHref: (id: string) => string;
   className: string;
   section: string;
   addTeacherOpen: boolean;
@@ -711,6 +688,15 @@ function SectionRoster({
           <div className="flex justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
           </div>
+        ) : detail.isError ? (
+          <p className="px-4 py-12 text-center text-sm text-red-600">
+            {detail.error.message}
+          </p>
+        ) : students.length === 0 ? (
+          <p className="px-4 py-12 text-center text-sm text-gray-500">
+            No admitted students in this section yet. Finish admission from
+            Registrations, then open this section again.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
@@ -739,13 +725,12 @@ function SectionRoster({
                       {row.phone ?? row.email ?? "—"}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onOpenStudent(row.id)}
-                        className="text-sm font-semibold text-amber-700"
+                      <Link
+                        href={getProfileHref(row.id)}
+                        className="text-sm font-semibold text-amber-700 hover:underline"
                       >
-                        Profile
-                      </button>
+                        Open profile
+                      </Link>
                     </td>
                   </tr>
                 ))}
@@ -754,7 +739,7 @@ function SectionRoster({
           </div>
         )}
 
-        {meta && meta.total > 0 ? (
+        {meta && meta.total > 0 && !detail.isError ? (
           <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3 text-sm text-gray-600">
             <span>
               Page {meta.page} of {totalPages} · {meta.total} students

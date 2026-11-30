@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Award,
-  Bell,
   BookOpen,
   ClipboardList,
   GraduationCap,
@@ -69,12 +68,18 @@ export const adminNavGroups: AdminNavGroup[] = [
         description: "Create admissions from approved registrations",
       },
       {
+        id: "student-records",
+        label: "All students",
+        href: "/dashboard/admin/students/records",
+        icon: Users,
+        description: "Search students and open full profile pages",
+      },
+      {
         id: "classes",
         label: "Classes",
         href: "/dashboard/admin/students/classes",
         icon: School,
-        description:
-          "Classes, sections, student rosters, and section teachers",
+        description: "Classes → sections → rosters (links to student profiles)",
       },
       {
         id: "bifurcation",
@@ -134,42 +139,15 @@ export const adminNavGroups: AdminNavGroup[] = [
         label: "Fee heads",
         href: "/dashboard/admin/fees/heads",
         icon: School,
+        description: "Fee types and labels used when creating student dues",
       },
       {
-        id: "fee-dues",
-        label: "Student dues",
-        href: "/dashboard/admin/fees/dues",
-        icon: Wallet,
-      },
-      {
-        id: "collections",
-        label: "Collections",
-        href: "/dashboard/admin/fees/collections",
-        icon: Receipt,
-      },
-      {
-        id: "receipts",
-        label: "Receipts",
-        href: "/dashboard/admin/fees/receipts",
-        icon: Receipt,
-      },
-      {
-        id: "outstanding",
-        label: "Outstanding",
+        id: "unpaid",
+        label: "Unpaid students",
         href: "/dashboard/admin/fees/outstanding",
         icon: Wallet,
-      },
-      {
-        id: "statements",
-        label: "Statements",
-        href: "/dashboard/admin/fees/statements",
-        icon: BookOpen,
-      },
-      {
-        id: "alerts",
-        label: "Payment alerts",
-        href: "/dashboard/admin/fees/alerts",
-        icon: Bell,
+        description:
+          "Families with outstanding fees — contact, notify, open student profile",
       },
     ],
   },

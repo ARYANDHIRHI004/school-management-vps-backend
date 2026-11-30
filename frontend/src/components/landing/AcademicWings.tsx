@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GraduationCap, BookOpen, Users, CheckCircle, Send } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { usePublicClassOptionsQuery } from '@/hooks/queries/use-public-class-options-query';
 
 const wings = [
   {
@@ -41,13 +42,6 @@ const wings = [
   },
 ];
 
-const gradeOptions = [
-  'Nursery', 'LKG', 'UKG',
-  'Class I', 'Class II', 'Class III', 'Class IV', 'Class V',
-  'Class VI', 'Class VII', 'Class VIII',
-  'Class IX', 'Class X', 'Class XI', 'Class XII',
-];
-
 const containerVariants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1, transition: { staggerChildren: 0.12 } },
@@ -59,14 +53,25 @@ const itemVariants = {
 };
 
 export default function AcademicWings() {
-  const [form, setForm] = useState({ name: '', grade: '', phone: '' });
+  const classOptions = usePublicClassOptionsQuery();
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    classId: '',
+    sectionId: '',
+  });
   const [toast, setToast] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const sectionsForClass = useMemo(() => {
+    if (!form.classId || !classOptions.data) return [];
+    return classOptions.data.sections.filter((s) => s.classId === form.classId);
+  }, [classOptions.data, form.classId]);
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!form.name || !form.grade || !form.phone) return;
+    if (!form.name || !form.classId || !form.sectionId || !form.phone) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -74,12 +79,13 @@ export default function AcademicWings() {
         method: 'POST',
         body: JSON.stringify({
           studentName: form.name.trim(),
-          intendedClass: form.grade,
           phone: form.phone.trim(),
+          classId: form.classId,
+          sectionId: form.sectionId,
         }),
       });
       setToast(true);
-      setForm({ name: '', grade: '', phone: '' });
+      setForm({ name: '', phone: '', classId: '', sectionId: '' });
       setTimeout(() => setToast(false), 3500);
     } catch (err) {
       setSubmitError(
@@ -205,17 +211,43 @@ export default function AcademicWings() {
               </div>
               <div>
                 <label className="text-white text-sm font-medium mb-1.5 block font-[family-name:var(--font-body)]">
-                  Grade Applying For
+                  Class
                 </label>
                 <select
-                  value={form.grade}
-                  onChange={(e) => setForm({ ...form, grade: e.target.value })}
+                  value={form.classId}
+                  onChange={(e) =>
+                    setForm({ ...form, classId: e.target.value, sectionId: '' })
+                  }
                   className="w-full bg-white/90 rounded-lg px-4 py-3 text-[#0F2544] focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm appearance-none"
                   required
+                  disabled={classOptions.isLoading}
                 >
-                  <option value="">Select Grade</option>
-                  {gradeOptions.map((g) => (
-                    <option key={g} value={g}>{g}</option>
+                  <option value="">Select class</option>
+                  {(classOptions.data?.classes ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-white text-sm font-medium mb-1.5 block font-[family-name:var(--font-body)]">
+                  Section
+                </label>
+                <select
+                  value={form.sectionId}
+                  onChange={(e) =>
+                    setForm({ ...form, sectionId: e.target.value })
+                  }
+                  className="w-full bg-white/90 rounded-lg px-4 py-3 text-[#0F2544] focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm appearance-none"
+                  required
+                  disabled={!form.classId}
+                >
+                  <option value="">Select section</option>
+                  {sectionsForClass.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -239,7 +271,12 @@ export default function AcademicWings() {
               )}
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={
+                  submitting ||
+                  !form.classId ||
+                  !form.sectionId ||
+                  (classOptions.data?.classes.length ?? 0) === 0
+                }
                 className="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-amber-400 text-white rounded-full px-8 py-3.5 font-semibold shadow-lg shadow-amber-500/25 transition-all duration-300 flex items-center justify-center gap-2 mt-2"
               >
                 {submitting ? (

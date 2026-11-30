@@ -56,6 +56,31 @@ export const listSchoolHouses = asyncHandler(
   },
 );
 
+/** Unauthenticated list for public enquiry form (classes + sections only). */
+export const listPublicClassSectionOptions = asyncHandler(
+  async (_req: Request, res: Response) => {
+    const [classes, sections] = await Promise.all([
+      db
+        .select({
+          id: schoolClasses.id,
+          name: schoolClasses.name,
+        })
+        .from(schoolClasses)
+        .orderBy(asc(schoolClasses.sortOrder), asc(schoolClasses.name)),
+      db
+        .select({
+          id: schoolSections.id,
+          classId: schoolSections.classId,
+          name: schoolSections.name,
+        })
+        .from(schoolSections)
+        .orderBy(asc(schoolSections.name)),
+    ]);
+
+    res.json({ success: true, data: { classes, sections } });
+  },
+);
+
 export const getAcademicOptions = asyncHandler(
   async (_req: Request, res: Response) => {
     const [years, classes, houses, sections] = await Promise.all([

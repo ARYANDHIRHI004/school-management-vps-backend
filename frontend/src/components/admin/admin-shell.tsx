@@ -8,25 +8,53 @@ import { AdminTopbar } from "@/components/admin/admin-topbar";
 type AdminShellProps = {
   title: string;
   subtitle?: string;
+  /** Lock to viewport height; children manage their own scroll (e.g. student profile). */
+  contentFill?: boolean;
   children: ReactNode;
 };
 
-export function AdminShell({ title, subtitle, children }: AdminShellProps) {
+export function AdminShell({
+  title,
+  subtitle,
+  contentFill = false,
+  children,
+}: AdminShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC]">
+    <div
+      className={
+        contentFill
+          ? "flex h-screen max-h-[100dvh] overflow-hidden bg-[#F8FAFC]"
+          : "flex min-h-screen bg-[#F8FAFC]"
+      }
+    >
       <AdminSidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        fillViewport={contentFill}
       />
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+      <div
+        className={
+          contentFill
+            ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            : "flex min-h-screen min-w-0 flex-1 flex-col"
+        }
+      >
         <AdminTopbar
           title={title}
           subtitle={subtitle}
           onMenuClick={() => setSidebarOpen(true)}
         />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main
+          className={
+            contentFill
+              ? "flex min-h-0 flex-1 flex-col overflow-hidden p-4 sm:p-6 lg:p-8"
+              : "flex-1 p-4 sm:p-6 lg:p-8"
+          }
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

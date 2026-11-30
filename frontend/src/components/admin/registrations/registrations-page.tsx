@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { adminStudentProfileHref } from "@/lib/admin-student-routes";
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle,
@@ -11,7 +12,12 @@ import {
   X,
 } from "lucide-react";
 
+import {
+  ClassSectionPicker,
+  matchClassSectionIds,
+} from "@/components/admin/classes/class-section-picker";
 import { AuthField, AuthSelect } from "@/components/auth-field";
+import { useAcademicOptionsQuery } from "@/hooks/queries/use-student-records-query";
 import { useCreateAdmissionMutation } from "@/hooks/mutations/use-admission-mutations";
 import {
   useCreateRegistrationMutation,
@@ -238,6 +244,9 @@ export function RegistrationsPage() {
                       {row.student?.className ? (
                         <p className="text-xs text-gray-500">
                           {row.student.className}
+                      {row.student.section
+                        ? ` · ${row.student.section}`
+                        : ""}
                           {row.student.stream
                             ? ` · ${row.student.stream}`
                             : ""}
@@ -404,22 +413,35 @@ function RegistrationDetailPanel({
 
 function RegistrationReviewForm({ row }: { row: StudentRegistration }) {
   const update = useUpdateRegistrationMutation(row.id);
+  const academic = useAcademicOptionsQuery();
   const [status, setStatus] = useState<RegistrationStatus>(row.status);
   const [remarks, setRemarks] = useState(row.remarks ?? "");
   const [registrationDate, setRegistrationDate] = useState(
     row.registrationDate,
   );
+  const [classId, setClassId] = useState("");
+  const [sectionId, setSectionId] = useState("");
   const [admissionOpen, setAdmissionOpen] = useState(false);
 
   const canAdmit =
-    status === "approved" &&
+    row.status === "approved" &&
     row.student?.lifecycleStatus === "registered";
 
   useEffect(() => {
     setStatus(row.status);
     setRemarks(row.remarks ?? "");
     setRegistrationDate(row.registrationDate);
-  }, [row]);
+    const matched = matchClassSectionIds(
+      academic.data,
+      row.student?.className,
+      row.student?.section,
+    );
+    setClassId(matched?.classId ?? "");
+    setSectionId(matched?.sectionId ?? "");
+  }, [row, academic.data]);
+
+  const placementPayload =
+    classId && sectionId ? { classId, sectionId } : {};
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -427,19 +449,28 @@ function RegistrationReviewForm({ row }: { row: StudentRegistration }) {
       status,
       remarks: remarks.trim() || undefined,
       registrationDate,
+      ...placementPayload,
     });
   }
 
   async function quickApprove() {
+    if (!classId || !sectionId) {
+      window.alert(
+        "Select class and section before approving. Students only appear under Classes after admission.",
+      );
+      return;
+    }
     setStatus("approved");
     await update.mutateAsync({
       status: "approved",
       remarks: remarks.trim() || undefined,
       registrationDate,
+      ...placementPayload,
     });
   }
 
   return (
+    <>
     <form onSubmit={onSave} className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <StatusBadge status={row.status} />
@@ -497,6 +528,15 @@ function RegistrationReviewForm({ row }: { row: StudentRegistration }) {
         value={registrationDate}
         onChange={(e) => setRegistrationDate(e.target.value)}
       />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ClassSectionPicker
+          classId={classId}
+          sectionId={sectionId}
+          onClassChange={setClassId}
+          onSectionChange={setSectionId}
+        />
+      </div>
 
       <AuthSelect
         label="Status"
@@ -566,10 +606,22 @@ function RegistrationReviewForm({ row }: { row: StudentRegistration }) {
         ) : null}
       </div>
 
-      {admissionOpen ? (
-        <AdmissionModal row={row} onClose={() => setAdmissionOpen(false)} />
+      {status === "approved" && row.status !== "approved" ? (
+        <p className="text-xs text-amber-800">
+          Save changes so approval is recorded before admitting.
+        </p>
       ) : null}
     </form>
+
+    {admissionOpen ? (
+      <AdmissionModal
+        row={row}
+        classId={classId}
+        sectionId={sectionId}
+        onClose={() => setAdmissionOpen(false)}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -681,21 +733,43 @@ function CreateRegistrationModal({ onClose }: { onClose: () => void }) {
 
 function AdmissionModal({
   row,
+  classId: initialClassId,
+  sectionId: initialSectionId,
   onClose,
 }: {
   row: StudentRegistration;
+  classId: string;
+  sectionId: string;
   onClose: () => void;
 }) {
   const admit = useCreateAdmissionMutation();
   const [admissionDate, setAdmissionDate] = useState(todayYmd());
   const [admissionNumber, setAdmissionNumber] = useState("");
-  const [className, setClassName] = useState(row.student?.className ?? "");
-  const [section, setSection] = useState("");
+  const academic = useAcademicOptionsQuery();
+  const [classId, setClassId] = useState(initialClassId);
+  const [sectionId, setSectionId] = useState(initialSectionId);
   const [stream, setStream] = useState(row.student?.stream ?? "");
   const [academicYear, setAcademicYear] = useState(
     row.student?.academicYear ?? "",
   );
   const [success, setSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialClassId && initialSectionId) {
+      setClassId(initialClassId);
+      setSectionId(initialSectionId);
+    } else {
+      const matched = matchClassSectionIds(
+        academic.data,
+        row.student?.className,
+        row.student?.section,
+      );
+      setClassId(matched?.classId ?? "");
+      setSectionId(matched?.sectionId ?? "");
+    }
+    setStream(row.student?.stream ?? "");
+    setAcademicYear(row.student?.academicYear ?? "");
+  }, [row, academic.data, initialClassId, initialSectionId]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -705,14 +779,18 @@ function AdmissionModal({
         registrationId: row.id,
         admissionDate,
         admissionNumber: admissionNumber.trim(),
-        className: className.trim(),
-        section: section.trim() || undefined,
+        classId,
+        sectionId,
         stream: stream.trim() || undefined,
         academicYear: academicYear.trim() || undefined,
       });
-      setSuccess(result.admission.admissionNumber);
-    } catch {
-      /* below */
+      setSuccess(
+        result.admission?.admissionNumber ?? admissionNumber.trim(),
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Admission could not be saved";
+      window.alert(message);
     }
   }
 
@@ -727,11 +805,11 @@ function AdmissionModal({
           <span className="font-mono font-semibold">{success}</span>
         </p>
         <Link
-          href="/dashboard/admin/students/admissions"
+          href={adminStudentProfileHref(row.studentId, "registrations")}
           className="mt-4 block w-full rounded-xl bg-[#0F2544] py-2.5 text-center text-sm font-semibold text-white"
           onClick={onClose}
         >
-          Go to admissions
+          Open student profile
         </Link>
       </ModalOverlay>
     );
@@ -742,8 +820,9 @@ function AdmissionModal({
       <h3 className="font-[family-name:var(--font-heading)] text-lg font-bold text-[#0F2544]">
         Admit student
       </h3>
-      <p className="mt-1 text-sm text-gray-500">
-        Creates an admission for{" "}
+        <p className="mt-1 text-sm text-gray-500">
+        After admission the student appears under{" "}
+        <strong>Classes → class → section</strong>. Creates an admission for{" "}
         <strong>{studentLabel(row)}</strong> via{" "}
         <span className="font-mono text-xs">{row.registrationNumber}</span>.
       </p>
@@ -766,18 +845,11 @@ function AdmissionModal({
           placeholder="Enter school-issued admission number"
           className="sm:col-span-2"
         />
-        <AuthField
-          label="Class"
-          name="className"
-          required
-          value={className}
-          onChange={(e) => setClassName(e.target.value)}
-        />
-        <AuthField
-          label="Section"
-          name="section"
-          value={section}
-          onChange={(e) => setSection(e.target.value)}
+        <ClassSectionPicker
+          classId={classId}
+          sectionId={sectionId}
+          onClassChange={setClassId}
+          onSectionChange={setSectionId}
         />
         <AuthField
           label="Stream"
@@ -806,7 +878,7 @@ function AdmissionModal({
           </button>
           <button
             type="submit"
-            disabled={admit.isPending}
+            disabled={admit.isPending || !classId || !sectionId}
             className="flex-1 rounded-xl bg-emerald-700 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
           >
             {admit.isPending ? "Submitting…" : "Confirm admission"}

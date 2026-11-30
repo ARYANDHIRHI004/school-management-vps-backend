@@ -10,18 +10,19 @@ import { adminNavGroups } from "@/config/admin-nav";
 type AdminSidebarProps = {
   open: boolean;
   onClose: () => void;
+  fillViewport?: boolean;
 };
 
-export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
+export function AdminSidebar({ open, onClose, fillViewport }: AdminSidebarProps) {
   const pathname = usePathname();
 
   return (
     <>
       <SidebarOverlay open={open} onClose={onClose} />
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-white/10 bg-[#0F2544] text-white transition-transform duration-300 lg:static lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-full max-h-[100dvh] w-72 shrink-0 flex-col border-r border-white/10 bg-[#0F2544] text-white transition-transform duration-300 lg:static lg:z-auto lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
-        }`}
+        } ${fillViewport ? "lg:h-full" : ""}`}
       >
         <div className="flex h-16 items-center justify-between gap-3 border-b border-white/10 px-5">
           <Link href="/" className="flex items-center gap-3">

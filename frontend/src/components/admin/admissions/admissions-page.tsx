@@ -18,6 +18,7 @@ import {
   ClassSectionPicker,
   matchClassSectionIds,
 } from "@/components/admin/classes/class-section-picker";
+import { adminStudentProfileHref } from "@/lib/admin-student-routes";
 import { useRegistrationsQuery } from "@/hooks/queries/use-registrations-query";
 import { useAcademicOptionsQuery } from "@/hooks/queries/use-student-records-query";
 import type {
@@ -161,8 +162,9 @@ export function AdmissionsPage() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-gray-500">
-          Official admissions for students with approved registration. Optional
-          portal login can be issued at create time.
+          Approving a registration only marks it ready — a row appears here after
+          you <strong>admit</strong> (from Registrations or New admission below).
+          Admitted students then show under Classes.
         </p>
         <div className="flex flex-wrap gap-2">
           <button
@@ -902,7 +904,7 @@ function AdmissionEditForm({ row }: { row: StudentAdmission }) {
         </div>
         <div className="pt-1">
           <Link
-            href={`/dashboard/admin/students/classes?studentId=${row.studentId}`}
+            href={adminStudentProfileHref(row.studentId, "admissions")}
             className="text-xs font-semibold text-amber-800 hover:underline"
           >
             Open student profile →

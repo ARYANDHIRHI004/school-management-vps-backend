@@ -1,9 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 
-import { StudentProfileEditor } from "@/components/admin/students/student-profile-editor";
+import { adminStudentProfileHref } from "@/lib/admin-student-routes";
 import { AuthField, AuthSelect } from "@/components/auth-field";
 import {
   useStudentClassSectionOptionsQuery,
@@ -43,11 +44,8 @@ function studentName(row: StudentRecord) {
     .join(" ");
 }
 
-export function StudentRecordsPage({
-  initialOpenId,
-}: {
-  initialOpenId?: string | null;
-}) {
+export function StudentRecordsPage() {
+  const router = useRouter();
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -57,13 +55,6 @@ export function StudentRecordsPage({
   const [className, setClassName] = useState("");
   const [section, setSection] = useState("");
   const optionsQuery = useStudentClassSectionOptionsQuery();
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initialOpenId ?? null,
-  );
-
-  useEffect(() => {
-    if (initialOpenId) setSelectedId(initialOpenId);
-  }, [initialOpenId]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -218,7 +209,12 @@ export function StudentRecordsPage({
             No students match your filters.
           </p>
         ) : (
-          <StudentRecordsTable rows={rows} onOpen={setSelectedId} />
+          <StudentRecordsTable
+            rows={rows}
+            onOpen={(id) =>
+              router.push(adminStudentProfileHref(id, "records"))
+            }
+          />
         )}
 
         {meta && meta.total > 0 ? (
@@ -247,21 +243,6 @@ export function StudentRecordsPage({
           </div>
         ) : null}
       </div>
-
-      {selectedId ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/30">
-          <button
-            type="button"
-            className="absolute inset-0"
-            aria-label="Close"
-            onClick={() => setSelectedId(null)}
-          />
-          <StudentProfileEditor
-            studentId={selectedId}
-            onClose={() => setSelectedId(null)}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }

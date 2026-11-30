@@ -26,9 +26,11 @@ export function useCreateAdmissionMutation() {
       return res.data;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admissions"] });
+      void queryClient.invalidateQueries({ queryKey: ["admissions"], exact: false });
       void queryClient.invalidateQueries({ queryKey: ["registrations"] });
       void queryClient.invalidateQueries({ queryKey: classOverviewQueryKey });
+      void queryClient.invalidateQueries({ queryKey: ["classSectionDetail"] });
+      void queryClient.invalidateQueries({ queryKey: ["studentProfile"] });
     },
   });
 }
@@ -47,7 +49,7 @@ export function useUpdateAdmissionMutation(id: string) {
       return res.data;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admissions"] });
+      void queryClient.invalidateQueries({ queryKey: ["admissions"], exact: false });
       void queryClient.invalidateQueries({ queryKey: queryKeys.admission(id) });
       void queryClient.invalidateQueries({ queryKey: classOverviewQueryKey });
     },

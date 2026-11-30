@@ -51,6 +51,7 @@ import {
 } from "../controllers/student-records.controller.js";
 import {
   getAcademicOptions,
+  listPublicClassSectionOptions,
   listSchoolSections,
 } from "../controllers/academic-reference.controller.js";
 import {
@@ -115,6 +116,10 @@ import {
 
 const studentRouter = Router();
 
+studentRouter.get(
+  "/inquiries/public/class-options",
+  listPublicClassSectionOptions,
+);
 studentRouter.post(
   "/inquiries/public",
   validate({ body: publicInquirySchema }),

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { AuthSelect } from "@/components/auth-field";
+import { usePublicClassOptionsQuery } from "@/hooks/queries/use-public-class-options-query";
 import { useAcademicOptionsQuery } from "@/hooks/queries/use-student-records-query";
 import type { AcademicOptions } from "@/types/student";
 
@@ -13,11 +14,17 @@ export function matchClassSectionIds(
   sectionName: string | null | undefined,
 ): { classId: string; sectionId: string } | null {
   if (!academic || !className?.trim()) return null;
-  const schoolClass = academic.classes.find((c) => c.name === className.trim());
+  const cn = className.trim().toLowerCase();
+  const schoolClass = academic.classes.find(
+    (c) => c.name.trim().toLowerCase() === cn,
+  );
   if (!schoolClass) return null;
   if (!sectionName?.trim()) return null;
+  const sn = sectionName.trim().toLowerCase();
   const section = academic.sections.find(
-    (s) => s.classId === schoolClass.id && s.name === sectionName.trim(),
+    (s) =>
+      s.classId === schoolClass.id &&
+      s.name.trim().toLowerCase() === sn,
   );
   if (!section) return null;
   return { classId: schoolClass.id, sectionId: section.id };
@@ -29,6 +36,8 @@ type ClassSectionPickerProps = {
   onClassChange: (classId: string) => void;
   onSectionChange: (sectionId: string) => void;
   required?: boolean;
+  /** Admin uses authenticated academic-options; public uses unauthenticated catalog. */
+  source?: "admin" | "public";
 };
 
 export function ClassSectionPicker({
@@ -37,14 +46,28 @@ export function ClassSectionPicker({
   onClassChange,
   onSectionChange,
   required = true,
+  source = "admin",
 }: ClassSectionPickerProps) {
-  const academic = useAcademicOptionsQuery();
+  const academic = useAcademicOptionsQuery({ enabled: source === "admin" });
+  const publicOptions = usePublicClassOptionsQuery();
 
-  const classes = academic.data?.classes ?? [];
+  const isLoading =
+    source === "admin" ? academic.isLoading : publicOptions.isLoading;
+
+  const classes =
+    source === "admin"
+      ? (academic.data?.classes ?? [])
+      : (publicOptions.data?.classes ?? []);
+
+  const allSections =
+    source === "admin"
+      ? (academic.data?.sections ?? [])
+      : (publicOptions.data?.sections ?? []);
+
   const sectionsForClass = useMemo(() => {
-    if (!classId || !academic.data) return [];
-    return academic.data.sections.filter((s) => s.classId === classId);
-  }, [academic.data, classId]);
+    if (!classId) return [];
+    return allSections.filter((s) => s.classId === classId);
+  }, [allSections, classId]);
 
   const classOptions = [
     { value: "", label: "Select class…" },
@@ -56,11 +79,18 @@ export function ClassSectionPicker({
     ...sectionsForClass.map((s) => ({ value: s.id, label: s.name })),
   ];
 
-  if (academic.isLoading) {
+  if (isLoading) {
     return <p className="text-sm text-gray-500">Loading classes…</p>;
   }
 
   if (classes.length === 0) {
+    if (source === "public") {
+      return (
+        <p className="text-sm text-white/90">
+          Class options are not available yet. Please call the school office.
+        </p>
+      );
+    }
     return (
       <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:col-span-2">
         No classes defined yet.{" "}
@@ -70,7 +100,7 @@ export function ClassSectionPicker({
         >
           Create classes and sections
         </Link>{" "}
-        before admitting students.
+        before enrolling students.
       </p>
     );
   }

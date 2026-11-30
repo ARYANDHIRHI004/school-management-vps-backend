@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, lte } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gte, lte } from "drizzle-orm";
 import type { Request, Response } from "express";
 import { db } from "../db/index.js";
 import {
@@ -64,8 +64,14 @@ export const listFeeCollections = asyncHandler(
       .where(where);
 
     const rows = await db
-      .select()
+      .select({
+        ...getTableColumns(feeCollections),
+        studentFirstName: students.firstName,
+        studentLastName: students.lastName,
+        admissionNumber: students.admissionNumber,
+      })
       .from(feeCollections)
+      .innerJoin(students, eq(feeCollections.studentId, students.id))
       .where(where)
       .orderBy(desc(feeCollections.collectionDate))
       .limit(query.limit)
@@ -73,7 +79,15 @@ export const listFeeCollections = asyncHandler(
 
     res.json({
       success: true,
-      data: rows,
+      data: rows.map((row) => ({
+        ...row,
+        student: {
+          id: row.studentId,
+          firstName: row.studentFirstName,
+          lastName: row.studentLastName,
+          admissionNumber: row.admissionNumber,
+        },
+      })),
       meta: {
         page: query.page,
         limit: query.limit,

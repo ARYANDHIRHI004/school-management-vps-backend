@@ -11,25 +11,20 @@ import { students } from "../db/schema/students.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { ApiError } from "../utils/api-error.js";
 import { createId } from "../utils/ids.js";
+import {
+  resolveClassSectionLabels,
+  studentClassSectionWhere,
+} from "../utils/class-section-match.js";
 import { getParamId, getValidatedBody, getValidatedQuery } from "../utils/request.js";
 
-const activeStudentFilter = and(
+const enrolledClassRosterFilter = and(
   isNull(students.deletedAt),
-  isNotNull(students.className),
+  eq(students.lifecycleStatus, "admitted"),
+  or(isNotNull(students.className), isNotNull(students.classId))!,
 );
 
 export const listClassOverview = asyncHandler(
   async (_req: Request, res: Response) => {
-    const grouped = await db
-      .select({
-        className: students.className,
-        section: students.section,
-        total: count(),
-      })
-      .from(students)
-      .where(activeStudentFilter)
-      .groupBy(students.className, students.section);
-
     const classRows = await db
       .select({
         id: schoolClasses.id,
@@ -39,7 +34,8 @@ export const listClassOverview = asyncHandler(
       .from(schoolClasses)
       .orderBy(asc(schoolClasses.sortOrder), asc(schoolClasses.name));
 
-    const classIdByName = new Map(classRows.map((c) => [c.name, c.id]));
+    const classIdByName = new Map(classRows.map((c) => [c.id, c.name]));
+    const classNameToId = new Map(classRows.map((c) => [c.name, c.id]));
 
     const sectionRows = await db
       .select({
@@ -54,6 +50,22 @@ export const listClassOverview = asyncHandler(
     const sectionIdByKey = new Map(
       sectionRows.map((s) => [`${s.className}\0${s.name}`, s.id]),
     );
+    const sectionIdToMeta = new Map(
+      sectionRows.map((s) => [
+        s.id,
+        { className: s.className, sectionName: s.name },
+      ]),
+    );
+
+    const placedStudents = await db
+      .select({
+        className: students.className,
+        section: students.section,
+        classId: students.classId,
+        sectionId: students.sectionId,
+      })
+      .from(students)
+      .where(enrolledClassRosterFilter);
 
     const classMap = new Map<
       string,
@@ -65,30 +77,51 @@ export const listClassOverview = asyncHandler(
       }
     >();
 
-    for (const row of grouped) {
-      if (!row.className) continue;
-      const className = row.className;
+    function ensureSection(
+      entry: (typeof classMap extends Map<string, infer V> ? V : never),
+      sectionName: string,
+    ) {
+      let section = entry.sections.find((s) => s.name === sectionName);
+      if (!section) {
+        const sectionId =
+          sectionName === "Unassigned"
+            ? null
+            : (sectionIdByKey.get(`${entry.name}\0${sectionName}`) ?? null);
+        section = { id: sectionId, name: sectionName, studentCount: 0 };
+        entry.sections.push(section);
+      }
+      return section;
+    }
+
+    for (const row of placedStudents) {
+      let className =
+        row.className?.trim() ||
+        (row.classId ? classIdByName.get(row.classId) : undefined);
+      if (!className) continue;
+
+      let sectionName = row.section?.trim() || "";
+      if (row.sectionId) {
+        const meta = sectionIdToMeta.get(row.sectionId);
+        if (meta) {
+          className = meta.className;
+          sectionName = meta.sectionName;
+        }
+      }
+
+      const sectionUi = sectionName || "Unassigned";
+
       let entry = classMap.get(className);
       if (!entry) {
         entry = {
-          id: classIdByName.get(className) ?? null,
+          id: classNameToId.get(className) ?? row.classId ?? null,
           name: className,
           totalStudents: 0,
           sections: [],
         };
         classMap.set(className, entry);
       }
-      const sectionName = row.section?.trim() || "Unassigned";
-      entry.totalStudents += Number(row.total);
-      const sectionId =
-        sectionName === "Unassigned"
-          ? null
-          : (sectionIdByKey.get(`${className}\0${sectionName}`) ?? null);
-      entry.sections.push({
-        id: sectionId,
-        name: sectionName,
-        studentCount: Number(row.total),
-      });
+      entry.totalStudents += 1;
+      ensureSection(entry, sectionUi).studentCount += 1;
     }
 
     for (const ref of classRows) {
@@ -141,21 +174,16 @@ export const getClassSectionDetail = asyncHandler(
       search?: string;
     }>(req);
 
-    const sectionLabel =
-      query.section === "Unassigned" ? "" : query.section;
+    const resolved = await resolveClassSectionLabels(
+      query.className,
+      query.section,
+    );
 
     const studentFilters = [
       isNull(students.deletedAt),
-      ilike(students.className, query.className),
+      eq(students.lifecycleStatus, "admitted"),
+      studentClassSectionWhere(resolved),
     ];
-
-    if (sectionLabel) {
-      studentFilters.push(ilike(students.section, sectionLabel));
-    } else {
-      studentFilters.push(
-        or(isNull(students.section), eq(students.section, ""))!,
-      );
-    }
 
     if (query.search?.trim()) {
       const pattern = `%${query.search.trim()}%`;
@@ -171,28 +199,6 @@ export const getClassSectionDetail = asyncHandler(
 
     const studentWhere = and(...studentFilters);
     const offset = (query.page - 1) * query.limit;
-
-    const teacherRows = await db
-      .select({
-        id: sectionStaffAssignments.id,
-        role: sectionStaffAssignments.role,
-        subject: sectionStaffAssignments.subject,
-        staffId: staffMembers.id,
-        staffCode: staffMembers.staffCode,
-        firstName: staffMembers.firstName,
-        lastName: staffMembers.lastName,
-        designation: staffMembers.designation,
-        phone: staffMembers.phone,
-        email: staffMembers.email,
-      })
-      .from(sectionStaffAssignments)
-      .innerJoin(staffMembers, eq(sectionStaffAssignments.staffId, staffMembers.id))
-      .where(
-        and(
-          eq(sectionStaffAssignments.className, query.className),
-          eq(sectionStaffAssignments.section, query.section),
-        ),
-      );
 
     const [totalRow] = await db
       .select({ total: count() })
@@ -218,6 +224,49 @@ export const getClassSectionDetail = asyncHandler(
       .orderBy(asc(students.rollNumber), asc(students.firstName))
       .limit(query.limit)
       .offset(offset);
+
+    let teacherRows: {
+      id: string;
+      role: string | null;
+      subject: string | null;
+      staffId: string;
+      staffCode: string | null;
+      firstName: string;
+      lastName: string;
+      designation: string | null;
+      phone: string | null;
+      email: string | null;
+    }[] = [];
+
+    try {
+      teacherRows = await db
+        .select({
+          id: sectionStaffAssignments.id,
+          role: sectionStaffAssignments.role,
+          subject: sectionStaffAssignments.subject,
+          staffId: staffMembers.id,
+          staffCode: staffMembers.staffCode,
+          firstName: staffMembers.firstName,
+          lastName: staffMembers.lastName,
+          designation: staffMembers.designation,
+          phone: staffMembers.phone,
+          email: staffMembers.email,
+        })
+        .from(sectionStaffAssignments)
+        .innerJoin(
+          staffMembers,
+          eq(sectionStaffAssignments.staffId, staffMembers.id),
+        )
+        .where(
+          and(
+            eq(sectionStaffAssignments.className, query.className),
+            eq(sectionStaffAssignments.section, query.section),
+          ),
+        );
+    } catch {
+      // e.g. migration not applied — still return student roster
+      teacherRows = [];
+    }
 
     res.json({
       success: true,

@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { classOverviewQueryKey } from "@/hooks/queries/use-classes-query";
 import { apiFetch } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import type {
@@ -24,7 +25,7 @@ export function useCreateRegistrationMutation() {
       return res.data;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["registrations"] });
+      void queryClient.invalidateQueries({ queryKey: ["registrations"], exact: false });
     },
   });
 }
@@ -43,10 +44,13 @@ export function useUpdateRegistrationMutation(id: string) {
       return res.data;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["registrations"] });
+      void queryClient.invalidateQueries({ queryKey: ["registrations"], exact: false });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.registration(id),
       });
+      void queryClient.invalidateQueries({ queryKey: classOverviewQueryKey });
+      void queryClient.invalidateQueries({ queryKey: ["classSectionDetail"] });
+      void queryClient.invalidateQueries({ queryKey: ["studentProfile"] });
     },
   });
 }

@@ -7,6 +7,7 @@ export type RegistrationStudentSummary = {
   phone: string | null;
   email: string | null;
   className: string | null;
+  section: string | null;
   stream: string | null;
   academicYear: string | null;
   lifecycleStatus: string | null;
@@ -44,4 +45,6 @@ export type UpdateRegistrationInput = {
   status?: RegistrationStatus;
   remarks?: string;
   registrationDate?: string;
+  classId?: string;
+  sectionId?: string;
 };

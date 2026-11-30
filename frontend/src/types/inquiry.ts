@@ -8,6 +8,8 @@ export type StudentInquiry = {
   email: string | null;
   phone: string | null;
   intendedClass: string | null;
+  /** Joined from student record for display/editing. */
+  section?: string | null;
   intendedStream: string | null;
   academicYear: string | null;
   notes: string | null;
@@ -29,7 +31,8 @@ export type CreateInquiryInput = {
   gender?: string;
   dateOfBirth?: string;
   address?: string;
-  intendedClass?: string;
+  classId: string;
+  sectionId: string;
   intendedStream?: string;
   academicYear?: string;
   notes?: string;
@@ -39,7 +42,8 @@ export type UpdateInquiryInput = {
   inquirerName?: string;
   email?: string;
   phone?: string;
-  intendedClass?: string;
+  classId?: string;
+  sectionId?: string;
   intendedStream?: string;
   academicYear?: string;
   notes?: string;

@@ -14,6 +14,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { ApiError } from "../utils/api-error.js";
 import { createDocumentNumber } from "../utils/document-number.js";
 import { createId } from "../utils/ids.js";
+import { resolveClassSectionPlacement } from "../services/academic-placement.service.js";
 import {
   getParamId,
   getValidatedBody,
@@ -163,6 +164,8 @@ export const updateRegistration = asyncHandler(
       status?: "pending" | "approved" | "rejected";
       remarks?: string;
       registrationDate?: string;
+      classId?: string;
+      sectionId?: string;
     }>(req);
 
     const [existing] = await db
@@ -173,6 +176,33 @@ export const updateRegistration = asyncHandler(
 
     if (!existing) throw new ApiError(404, "Registration not found");
 
+    let placement: Awaited<ReturnType<typeof resolveClassSectionPlacement>> | null =
+      null;
+    if (body.classId && body.sectionId) {
+      placement = await resolveClassSectionPlacement(
+        body.classId,
+        body.sectionId,
+      );
+    } else if (body.status === "approved") {
+      const [student] = await db
+        .select({
+          classId: students.classId,
+          className: students.className,
+        })
+        .from(students)
+        .where(eq(students.id, existing.studentId))
+        .limit(1);
+
+      const hasPlacement =
+        Boolean(student?.classId) || Boolean(student?.className?.trim());
+      if (!hasPlacement) {
+        throw new ApiError(
+          400,
+          "Choose class and section before approving registration",
+        );
+      }
+    }
+
     await db
       .update(studentRegistrations)
       .set({
@@ -181,6 +211,25 @@ export const updateRegistration = asyncHandler(
         registrationDate: body.registrationDate ?? existing.registrationDate,
       })
       .where(eq(studentRegistrations.id, id));
+
+    if (placement) {
+      await db
+        .update(students)
+        .set({
+          classId: placement.classId,
+          sectionId: placement.sectionId,
+          className: placement.className,
+          section: placement.section,
+        })
+        .where(eq(students.id, existing.studentId));
+
+      if (existing.inquiryId) {
+        await db
+          .update(studentInquiries)
+          .set({ intendedClass: placement.className })
+          .where(eq(studentInquiries.id, existing.inquiryId));
+      }
+    }
 
     const enriched = await fetchRegistrationWithRelations(id);
     res.json({ success: true, data: enriched });

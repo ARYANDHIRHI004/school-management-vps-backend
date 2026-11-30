@@ -57,7 +57,7 @@ export function useStudentClassSectionOptionsQuery() {
   });
 }
 
-export function useAcademicOptionsQuery() {
+export function useAcademicOptionsQuery(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: queryKeys.academicOptions,
     queryFn: async () => {
@@ -67,5 +67,6 @@ export function useAcademicOptionsQuery() {
       return res.data;
     },
     staleTime: 60_000,
+    enabled: options?.enabled ?? true,
   });
 }

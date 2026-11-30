@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, or } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, ilike, or } from "drizzle-orm";
 import type { Request, Response } from "express";
 import { db } from "../db/index.js";
 import {
@@ -15,6 +15,7 @@ import { ApiError } from "../utils/api-error.js";
 import { createDocumentNumber } from "../utils/document-number.js";
 import { createId } from "../utils/ids.js";
 import { seedParentsFromLegacyNames } from "../utils/student-parents.js";
+import { resolveClassSectionPlacement } from "../services/academic-placement.service.js";
 import {
   getParamId,
   getValidatedBody,
@@ -67,8 +68,12 @@ export const listInquiries = asyncHandler(async (req: Request, res: Response) =>
     .where(where);
 
   const rows = await db
-    .select()
+    .select({
+      ...getTableColumns(studentInquiries),
+      section: students.section,
+    })
     .from(studentInquiries)
+    .leftJoin(students, eq(studentInquiries.studentId, students.id))
     .where(where)
     .orderBy(desc(studentInquiries.createdAt))
     .limit(query.limit)
@@ -88,8 +93,12 @@ export const listInquiries = asyncHandler(async (req: Request, res: Response) =>
 export const getInquiry = asyncHandler(async (req: Request, res: Response) => {
   const id = getParamId(req);
   const [row] = await db
-    .select()
+    .select({
+      ...getTableColumns(studentInquiries),
+      section: students.section,
+    })
     .from(studentInquiries)
+    .leftJoin(students, eq(studentInquiries.studentId, students.id))
     .where(eq(studentInquiries.id, id))
     .limit(1);
 
@@ -113,16 +122,20 @@ export const createInquiry = asyncHandler(async (req: Request, res: Response) =>
     gender?: string;
     dateOfBirth?: string;
     address?: string;
-    className?: string;
-    section?: string;
     stream?: string;
     academicYear?: string;
     rollNumber?: string;
     userId?: string;
-    intendedClass?: string;
+    classId: string;
+    sectionId: string;
     intendedStream?: string;
     notes?: string;
   }>(req);
+
+  const placement = await resolveClassSectionPlacement(
+    body.classId,
+    body.sectionId,
+  );
 
   const studentId = createId();
   const inquiryId = createId();
@@ -141,8 +154,10 @@ export const createInquiry = asyncHandler(async (req: Request, res: Response) =>
       gender: body.gender,
       dateOfBirth: body.dateOfBirth,
       address: body.address,
-      className: body.intendedClass ?? body.className,
-      section: body.section,
+      classId: placement.classId,
+      sectionId: placement.sectionId,
+      className: placement.className,
+      section: placement.section,
       stream: body.intendedStream ?? body.stream,
       academicYear: body.academicYear,
       rollNumber: body.rollNumber,
@@ -164,7 +179,7 @@ export const createInquiry = asyncHandler(async (req: Request, res: Response) =>
       inquirerName: body.inquirerName,
       email: body.email,
       phone: body.phone,
-      intendedClass: body.intendedClass,
+      intendedClass: placement.className,
       intendedStream: body.intendedStream,
       academicYear: body.academicYear,
       notes: body.notes,
@@ -184,9 +199,15 @@ export const createInquiry = asyncHandler(async (req: Request, res: Response) =>
 export const createPublicInquiry = asyncHandler(async (req: Request, res: Response) => {
   const body = getValidatedBody<{
     studentName: string;
-    intendedClass: string;
     phone: string;
+    classId: string;
+    sectionId: string;
   }>(req);
+
+  const placement = await resolveClassSectionPlacement(
+    body.classId,
+    body.sectionId,
+  );
 
   const { firstName, lastName } = splitStudentName(body.studentName);
   const studentId = createId();
@@ -199,7 +220,10 @@ export const createPublicInquiry = asyncHandler(async (req: Request, res: Respon
       firstName,
       lastName,
       phone: body.phone,
-      className: body.intendedClass,
+      classId: placement.classId,
+      sectionId: placement.sectionId,
+      className: placement.className,
+      section: placement.section,
       lifecycleStatus: "inquiry",
     });
 
@@ -209,7 +233,7 @@ export const createPublicInquiry = asyncHandler(async (req: Request, res: Respon
       studentId,
       inquirerName: body.studentName.trim(),
       phone: body.phone,
-      intendedClass: body.intendedClass,
+      intendedClass: placement.className,
       notes,
       status: "open",
       createdByUserId: null,
@@ -238,12 +262,19 @@ export const updateInquiry = asyncHandler(async (req: Request, res: Response) =>
     inquirerName?: string;
     email?: string;
     phone?: string;
-    intendedClass?: string;
+    classId?: string;
+    sectionId?: string;
     intendedStream?: string;
     academicYear?: string;
     notes?: string;
     status?: "open" | "converted" | "closed";
   }>(req);
+
+  let placement: Awaited<ReturnType<typeof resolveClassSectionPlacement>> | null =
+    null;
+  if (body.classId && body.sectionId) {
+    placement = await resolveClassSectionPlacement(body.classId, body.sectionId);
+  }
 
   const [updated] = await db
     .update(studentInquiries)
@@ -251,7 +282,7 @@ export const updateInquiry = asyncHandler(async (req: Request, res: Response) =>
       inquirerName: body.inquirerName ?? existing.inquirerName,
       email: body.email ?? existing.email,
       phone: body.phone ?? existing.phone,
-      intendedClass: body.intendedClass ?? existing.intendedClass,
+      intendedClass: placement?.className ?? existing.intendedClass,
       intendedStream: body.intendedStream ?? existing.intendedStream,
       academicYear: body.academicYear ?? existing.academicYear,
       notes: body.notes ?? existing.notes,
@@ -259,6 +290,18 @@ export const updateInquiry = asyncHandler(async (req: Request, res: Response) =>
     })
     .where(eq(studentInquiries.id, id))
     .returning();
+
+  if (placement && existing.studentId) {
+    await db
+      .update(students)
+      .set({
+        classId: placement.classId,
+        sectionId: placement.sectionId,
+        className: placement.className,
+        section: placement.section,
+      })
+      .where(eq(students.id, existing.studentId));
+  }
 
   res.json({ success: true, data: updated });
 });

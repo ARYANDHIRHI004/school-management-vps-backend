@@ -9,7 +9,12 @@ import {
   X,
 } from "lucide-react";
 
+import {
+  ClassSectionPicker,
+  matchClassSectionIds,
+} from "@/components/admin/classes/class-section-picker";
 import { AuthField, AuthSelect } from "@/components/auth-field";
+import { useAcademicOptionsQuery } from "@/hooks/queries/use-student-records-query";
 import {
   useConvertInquiryMutation,
   useCreateInquiryMutation,
@@ -179,7 +184,9 @@ export function InquiriesPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-gray-600">
-                      {row.intendedClass ?? "—"}
+                      {row.intendedClass
+                        ? `${row.intendedClass}${row.section ? ` · ${row.section}` : ""}`
+                        : "—"}
                       {row.intendedStream ? ` · ${row.intendedStream}` : ""}
                     </td>
                     <td className="px-4 py-3">
@@ -322,7 +329,8 @@ function CreateInquiryModal({ onClose }: { onClose: () => void }) {
   const [inquirerTouched, setInquirerTouched] = useState(false);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [intendedClass, setIntendedClass] = useState("");
+  const [classId, setClassId] = useState("");
+  const [sectionId, setSectionId] = useState("");
   const [intendedStream, setIntendedStream] = useState("");
   const [academicYear, setAcademicYear] = useState("");
   const [notes, setNotes] = useState("");
@@ -349,7 +357,8 @@ function CreateInquiryModal({ onClose }: { onClose: () => void }) {
             .join(", ") || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        intendedClass: intendedClass.trim() || undefined,
+        classId,
+        sectionId,
         intendedStream: intendedStream.trim() || undefined,
         academicYear: academicYear.trim() || undefined,
         notes: notes.trim() || undefined,
@@ -438,12 +447,11 @@ function CreateInquiryModal({ onClose }: { onClose: () => void }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <AuthField
-          label="Intended class"
-          name="intendedClass"
-          placeholder="e.g. Class 9"
-          value={intendedClass}
-          onChange={(e) => setIntendedClass(e.target.value)}
+        <ClassSectionPicker
+          classId={classId}
+          sectionId={sectionId}
+          onClassChange={setClassId}
+          onSectionChange={setSectionId}
         />
         <AuthField
           label="Stream"
@@ -485,7 +493,7 @@ function CreateInquiryModal({ onClose }: { onClose: () => void }) {
           </button>
           <button
             type="submit"
-            disabled={create.isPending}
+            disabled={create.isPending || !classId || !sectionId}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0F2544] py-2.5 text-sm font-semibold text-white disabled:opacity-60"
           >
             {create.isPending ? (
@@ -584,7 +592,9 @@ function InquiryEditForm({
   const [inquirerName, setInquirerName] = useState(row.inquirerName);
   const [phone, setPhone] = useState(row.phone ?? "");
   const [email, setEmail] = useState(row.email ?? "");
-  const [intendedClass, setIntendedClass] = useState(row.intendedClass ?? "");
+  const academic = useAcademicOptionsQuery();
+  const [classId, setClassId] = useState("");
+  const [sectionId, setSectionId] = useState("");
   const [intendedStream, setIntendedStream] = useState(
     row.intendedStream ?? "",
   );
@@ -596,12 +606,18 @@ function InquiryEditForm({
     setInquirerName(row.inquirerName);
     setPhone(row.phone ?? "");
     setEmail(row.email ?? "");
-    setIntendedClass(row.intendedClass ?? "");
+    const matched = matchClassSectionIds(
+      academic.data,
+      row.intendedClass,
+      row.section,
+    );
+    setClassId(matched?.classId ?? "");
+    setSectionId(matched?.sectionId ?? "");
     setIntendedStream(row.intendedStream ?? "");
     setAcademicYear(row.academicYear ?? "");
     setNotes(row.notes ?? "");
     setStatus(row.status);
-  }, [row]);
+  }, [row, academic.data]);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -609,7 +625,7 @@ function InquiryEditForm({
       inquirerName: inquirerName.trim(),
       phone: phone.trim() || undefined,
       email: email.trim() || undefined,
-      intendedClass: intendedClass.trim() || undefined,
+      ...(classId && sectionId ? { classId, sectionId } : {}),
       intendedStream: intendedStream.trim() || undefined,
       academicYear: academicYear.trim() || undefined,
       notes: notes.trim() || undefined,
@@ -659,12 +675,14 @@ function InquiryEditForm({
         value={email}
         onChange={(e) => setEmail(e.target.value)}
       />
-      <AuthField
-        label="Intended class"
-        name="intendedClass"
-        value={intendedClass}
-        onChange={(e) => setIntendedClass(e.target.value)}
-      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ClassSectionPicker
+          classId={classId}
+          sectionId={sectionId}
+          onClassChange={setClassId}
+          onSectionChange={setSectionId}
+        />
+      </div>
       <AuthField
         label="Stream"
         name="intendedStream"

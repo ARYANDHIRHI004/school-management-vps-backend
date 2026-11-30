@@ -21,38 +21,67 @@ export const studentProfileSchema = z.object({
   gender: z.string().max(30).optional(),
   dateOfBirth: optionalDate,
   address: z.string().max(500).optional(),
-  className: z.string().max(50).optional(),
-  section: z.string().max(50).optional(),
   stream: z.string().max(50).optional(),
   academicYear: z.string().max(20).optional(),
   rollNumber: z.string().max(50).optional(),
   userId: z.string().min(1).optional(),
 });
 
+export const classSectionPlacementSchema = z.object({
+  classId: z.string().min(1),
+  sectionId: z.string().min(1),
+});
+
+export const optionalClassSectionPlacementSchema = z
+  .object({
+    classId: z.string().min(1).optional(),
+    sectionId: z.string().min(1).optional(),
+  })
+  .refine(
+    (data) =>
+      (data.classId === undefined) === (data.sectionId === undefined),
+    {
+      message: "classId and sectionId must be sent together",
+      path: ["sectionId"],
+    },
+  );
+
 export const createInquirySchema = studentProfileSchema.extend({
   inquirerName: z.string().min(1).max(150),
-  intendedClass: z.string().max(50).optional(),
   intendedStream: z.string().max(50).optional(),
   notes: z.string().max(2000).optional(),
+  classId: z.string().min(1),
+  sectionId: z.string().min(1),
 });
 
 /** Landing page admission form (unauthenticated). */
 export const publicInquirySchema = z.object({
   studentName: z.string().min(1).max(200),
-  intendedClass: z.string().min(1).max(50),
   phone: z.string().min(6).max(20),
+  classId: z.string().min(1),
+  sectionId: z.string().min(1),
 });
 
-export const updateInquirySchema = z.object({
-  inquirerName: z.string().min(1).max(150).optional(),
-  email: z.email().optional(),
-  phone: z.string().min(6).max(20).optional(),
-  intendedClass: z.string().max(50).optional(),
-  intendedStream: z.string().max(50).optional(),
-  academicYear: z.string().max(20).optional(),
-  notes: z.string().max(2000).optional(),
-  status: z.enum(["open", "converted", "closed"]).optional(),
-});
+export const updateInquirySchema = z
+  .object({
+    inquirerName: z.string().min(1).max(150).optional(),
+    email: z.email().optional(),
+    phone: z.string().min(6).max(20).optional(),
+    intendedStream: z.string().max(50).optional(),
+    academicYear: z.string().max(20).optional(),
+    notes: z.string().max(2000).optional(),
+    status: z.enum(["open", "converted", "closed"]).optional(),
+    classId: z.string().min(1).optional(),
+    sectionId: z.string().min(1).optional(),
+  })
+  .refine(
+    (data) =>
+      (data.classId === undefined) === (data.sectionId === undefined),
+    {
+      message: "classId and sectionId must be sent together",
+      path: ["sectionId"],
+    },
+  );
 
 export const inquiryListQuerySchema = paginationQuerySchema.extend({
   status: z.enum(["open", "converted", "closed"]).optional(),
@@ -71,11 +100,13 @@ export const createRegistrationSchema = z.object({
   remarks: z.string().max(500).optional(),
 });
 
-export const updateRegistrationSchema = z.object({
-  status: z.enum(["pending", "approved", "rejected"]).optional(),
-  remarks: z.string().max(500).optional(),
-  registrationDate: requiredDate.optional(),
-});
+export const updateRegistrationSchema = optionalClassSectionPlacementSchema.and(
+  z.object({
+    status: z.enum(["pending", "approved", "rejected"]).optional(),
+    remarks: z.string().max(500).optional(),
+    registrationDate: requiredDate.optional(),
+  }),
+);
 
 export const registrationListQuerySchema = paginationQuerySchema.extend({
   status: z.enum(["pending", "approved", "rejected"]).optional(),

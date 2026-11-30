@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Loader2, Plus, Trash2 } from "lucide-react";
 
 import { AuthField, AuthSelect } from "@/components/auth-field";
 import {
@@ -11,6 +12,7 @@ import {
   useUpdateStudentRecordMutation,
 } from "@/hooks/mutations/use-student-profile-mutations";
 import { useMarkStudentDepartureMutation } from "@/hooks/mutations/use-student-departure-mutation";
+import { StudentProfileFeesSection } from "@/components/admin/students/student-profile-fees-section";
 import {
   useAcademicOptionsQuery,
   useStudentProfileQuery,
@@ -44,6 +46,71 @@ function fullName(s: StudentRecord) {
   return [s.firstName, s.middleName, s.lastName].filter(Boolean).join(" ");
 }
 
+/** Full page (default) or legacy slide-over panel. */
+export function StudentProfileView({
+  studentId,
+  variant = "page",
+  backHref = "/dashboard/admin/students/records",
+  onClose,
+}: {
+  studentId: string;
+  variant?: "page" | "panel";
+  backHref?: string;
+  onClose?: () => void;
+}) {
+  const profile = useStudentProfileQuery(studentId);
+  const academic = useAcademicOptionsQuery();
+  const student = profile.data?.student;
+  const parents = profile.data?.parents ?? [];
+
+  const shellClass =
+    variant === "page"
+      ? "flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
+      : "relative z-10 flex h-full w-full max-w-3xl flex-col bg-white shadow-xl";
+
+  const bodyClass =
+    variant === "page" ? "px-4 py-6 sm:px-6 lg:px-8" : "flex-1 overflow-y-auto px-5 py-4";
+
+  return (
+    <div className={shellClass}>
+      <ProfileHeader
+        student={student}
+        variant={variant}
+        backHref={backHref}
+        onClose={onClose}
+      />
+      <div
+        className={
+          variant === "page"
+            ? "min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            : "flex-1 overflow-y-auto"
+        }
+      >
+        <div className={bodyClass}>
+          {profile.isLoading ? (
+            <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+          ) : profile.isError ? (
+            <p className="text-sm text-red-600">{profile.error.message}</p>
+          ) : student ? (
+            <div className="space-y-8">
+              <StatusChips student={student} />
+              <StudentDetailsForm student={student} academic={academic.data} />
+              <ParentsSection studentId={studentId} parents={parents} />
+              {student.lifecycleStatus === "admitted" ? (
+                <StudentProfileFeesSection studentId={studentId} />
+              ) : null}
+              {student.lifecycleStatus === "admitted" ? (
+                <DepartureSection studentId={studentId} />
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** @deprecated Use full page via {@link adminStudentProfileHref} instead. */
 export function StudentProfileEditor({
   studentId,
   onClose,
@@ -51,73 +118,58 @@ export function StudentProfileEditor({
   studentId: string;
   onClose: () => void;
 }) {
-  const profile = useStudentProfileQuery(studentId);
-  const academic = useAcademicOptionsQuery();
-  const student = profile.data?.student;
-  const parents = profile.data?.parents ?? [];
-
   return (
-    <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col bg-white shadow-xl">
-      <motionProfileHeader student={student} onClose={onClose} />
-      <div className="flex-1 overflow-y-auto px-5 py-4">
-        {profile.isLoading ? (
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-        ) : profile.isError ? (
-          <p className="text-sm text-red-600">{profile.error.message}</p>
-        ) : student ? (
-          <div className="space-y-8">
-            <StatusChips student={student} />
-            <StudentDetailsForm student={student} academic={academic.data} />
-            <ParentsSection studentId={studentId} parents={parents} />
-            {student.lifecycleStatus === "admitted" ? (
-              <DepartureSection studentId={studentId} />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </aside>
+    <StudentProfileView studentId={studentId} variant="panel" onClose={onClose} />
   );
 }
 
 function ProfileHeader({
   student,
+  variant,
+  backHref,
   onClose,
 }: {
   student: StudentRecord | undefined;
-  onClose: () => void;
-}) {
-  return motionProfileHeader({ student, onClose });
-}
-
-function motionProfileHeader({
-  student,
-  onClose,
-}: {
-  student: StudentRecord | undefined;
-  onClose: () => void;
+  variant: "page" | "panel";
+  backHref?: string;
+  onClose?: () => void;
 }) {
   return (
-    <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
+    <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-4 sm:px-6 lg:px-8">
       <div>
-        <h3 className="font-[family-name:var(--font-heading)] text-lg font-bold text-[#0F2544]">
-          Student profile
-        </h3>
-        {student ? (
-          <p className="mt-0.5 text-sm text-gray-600">{fullName(student)}</p>
+        {variant === "page" ? (
+          <Link
+            href={backHref ?? "/dashboard/admin/students/records"}
+            className="mb-2 inline-flex items-center gap-1 text-sm font-semibold text-amber-800 hover:underline"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Back
+          </Link>
         ) : null}
+        <h3 className="font-[family-name:var(--font-heading)] text-lg font-bold text-[#0F2544]">
+          {student ? fullName(student) : "Student profile"}
+        </h3>
         {student?.admissionNumber ? (
-          <p className="font-mono text-xs text-gray-400">
-            {student.admissionNumber}
+          <p className="mt-0.5 font-mono text-xs text-gray-500">
+            Admission {student.admissionNumber}
+          </p>
+        ) : null}
+        {student?.className ? (
+          <p className="text-sm text-gray-600">
+            {student.className}
+            {student.section ? ` · ${student.section}` : ""}
           </p>
         ) : null}
       </div>
-      <button
-        type="button"
-        onClick={onClose}
-        className="rounded-lg px-3 py-1 text-sm font-semibold text-gray-600 hover:bg-gray-100"
-      >
-        Close
-      </button>
+      {variant === "panel" && onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg px-3 py-1 text-sm font-semibold text-gray-600 hover:bg-gray-100"
+        >
+          Close
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -298,7 +350,7 @@ function StudentDetailsForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-6">
-      <motionDetails student={student} />
+      <ProfileDetails student={student} />
 
       <div>
         <SectionTitle>Identification</SectionTitle>
@@ -525,7 +577,7 @@ function StudentDetailsForm({
   );
 }
 
-function motionDetails({ student }: { student: StudentRecord }) {
+function ProfileDetails({ student }: { student: StudentRecord }) {
   return student.admissionNumber ? (
     <p className="text-sm text-gray-500">
       Admission #{" "}
@@ -546,7 +598,12 @@ function ParentsSection({
   const [addOpen, setAddOpen] = useState(false);
 
   return (
-    <motionParents studentId={studentId} parents={parents} addOpen={addOpen} setAddOpen={setAddOpen} />
+    <ParentsSectionContent
+      studentId={studentId}
+      parents={parents}
+      addOpen={addOpen}
+      setAddOpen={setAddOpen}
+    />
   );
 }
 
@@ -597,7 +654,7 @@ function parentsSectionInner({
   );
 }
 
-function motionParents({
+function ParentsSectionContent({
   studentId,
   parents,
   addOpen,
@@ -902,7 +959,7 @@ function DepartureSection({ studentId }: { studentId: string }) {
       <p className="mt-1 text-xs text-gray-600">
         Marks enrollment and keeps the full record.
       </p>
-      <motionDepartureFields
+      <DepartureFields
         departureType={departureType}
         setDepartureType={setDepartureType}
         departedAt={departedAt}
@@ -915,7 +972,7 @@ function DepartureSection({ studentId }: { studentId: string }) {
   );
 }
 
-function motionDepartureFields({
+function DepartureFields({
   departureType,
   setDepartureType,
   departedAt,

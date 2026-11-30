@@ -13,6 +13,7 @@ export const registrationWithRelationsSelect = {
   studentPhone: students.phone,
   studentEmail: students.email,
   studentClassName: students.className,
+  studentSection: students.section,
   studentStream: students.stream,
   studentAcademicYear: students.academicYear,
   studentLifecycleStatus: students.lifecycleStatus,
@@ -36,6 +37,7 @@ export type RegistrationWithRelationsRow = {
   studentPhone: string | null;
   studentEmail: string | null;
   studentClassName: string | null;
+  studentSection: string | null;
   studentStream: string | null;
   studentAcademicYear: string | null;
   studentLifecycleStatus: string | null;
@@ -66,6 +68,7 @@ export function toRegistrationDto(row: RegistrationWithRelationsRow) {
           phone: row.studentPhone,
           email: row.studentEmail,
           className: row.studentClassName,
+          section: row.studentSection,
           stream: row.studentStream,
           academicYear: row.studentAcademicYear,
           lifecycleStatus: row.studentLifecycleStatus,
